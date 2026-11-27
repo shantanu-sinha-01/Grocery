@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Grocery List</title>
+<style>
+  :root{--bg:#f5f7f6;--card:#fff;--text:#1f2933;--muted:#6b7780;--green:#2e9e6b;--red:#d64545;--amber:#e0a030;--line:#e4e9e7}
+  @media (prefers-color-scheme:dark){:root{--bg:#141a18;--card:#1d2522;--text:#e8efec;--muted:#93a39d;--line:#2c3733}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:960px;margin:0 auto;padding:20px}
+  h1{margin:0 0 4px;font-size:26px} .sub{color:var(--muted);margin:0 0 20px}
+  .grid{display:grid;gap:16px;grid-template-columns:1fr 1fr}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{margin:0 0 12px;font-size:16px}
+  .full{grid-column:1/-1}
+  input[type=text],input[type=number]{padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font-size:15px;width:100%}
+  button,.btn{background:var(--green);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer;display:inline-block}
+  button.ghost,.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.del{background:transparent;color:var(--red);padding:4px 8px;font-size:18px}
+  .row{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .row>input:nth-child(1){flex:2;min-width:120px}.row>input{flex:1;min-width:70px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:600px){.stats{grid-template-columns:1fr 1fr}}
+  .stat{background:var(--bg);border-radius:10px;padding:12px}
+  .stat small{color:var(--muted);display:block;margin-bottom:4px}
+  .stat b{font-size:20px}
+  .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:14px}
+  .bar div{height:100%;background:var(--green);width:0;transition:.3s}
+  .msg{margin-top:10px;font-size:14px}
+  .item{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+  .item:last-child{border:0}
+  .item input[type=checkbox]{width:20px;height:20px;accent-color:var(--green)}
+  .item .name{flex:1}.item.done .name{text-decoration:line-through;color:var(--muted)}
+  .item .price{font-variant-numeric:tabular-nums;min-width:80px;text-align:right}
+  .qty{width:56px!important;padding:6px!important}
+  .tag{font-size:11px;background:var(--amber);color:#fff;border-radius:6px;padding:2px 6px}
+  .empty{color:var(--muted);text-align:center;padding:16px}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+  code{background:var(--bg);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛒 Smart Grocery List</h1>
+  <p class="sub">Plan, check off, and stay inside your budget.</p>
+
+  <!-- Budget + bill summary -->
+  <div class="card full" style="margin-bottom:16px">
+    <h2>Budget &amp; Bill</h2>
+    <div class="row">
+      <input type="number" id="budget" placeholder="Enter your total budget (₹)" min="0">
+      <button onclick="setBudget()">Set Budget</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>Budget</small><b id="sBudget">₹0</b></div>
+      <div class="stat"><small>In cart (checked)</small><b id="sCart">₹0</b></div>
+      <div class="stat"><small>Remaining budget</small><b id="sRem">₹0</b></div>
+      <div class="stat"><small>Full list total (expected bill)</small><b id="sAll">₹0</b></div>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="grid">
+    <!-- Upload -->
+    <div class="card">
+      <h2>📄 Upload your shopping list</h2>
+      <label class="btn">Choose PDF / photo / .txt / .csv
+        <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" hidden onchange="uploadList(event)">
+      </label>
+      <div class="msg" id="upStatus"></div>
+      <div class="hint">Works with lines like:<br>
+        <code>Milk 60 x2</code>, <code>Rice 1kg - ₹80</code>, <code>1. Sugar 45</code>, or <code>Milk, 60, 2</code><br>
+        If there is no price, it is taken from your price book.</div>
+    </div>
+
+    <!-- Add item manually -->
+    <div class="card">
+      <h2>➕ Add item &amp; price</h2>
+      <div class="row">
+        <input type="text" id="nName" placeholder="Item name">
+        <input type="number" id="nPrice" placeholder="Price ₹" min="0" step="0.01">
+        <input type="number" id="nQty" placeholder="Qty" min="1" value="1">
+      </div>
+      <button onclick="addManual()">Add to list</button>
+      <div class="hint">Prices you enter are saved in your price book, so next time an uploaded list picks them up automatically.</div>
+    </div>
+
+    <!-- Checklist -->
+    <div class="card full">
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap">
+        <h2 style="margin:0">✅ Shopping checklist</h2>
+        <div><button class="ghost" onclick="uncheckAll()">Uncheck all</button>
+             <button class="ghost" onclick="clearList()">Clear list</button></div>
+      </div>
+      <div id="list"></div>
+    </div>
+
+    <!-- Price book -->
+    <div class="card full">
+      <h2>📒 My price book</h2>
+      <div id="book" class="hint"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Libraries for reading PDF and photos -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'grocery_v1';
+let S = JSON.parse(localStorage.getItem(KEY) || '{"budget":0,"list":[],"book":{}}');
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const money = n => '₹' + (Math.round(n*100)/100).toLocaleString('en-IN');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Budget & items ---------- */
+function setBudget(){ S.budget = parseFloat($('budget').value) || 0; save(); render(); }
+
+function addItem(name, price, qty){
+  name = name.trim(); if(!name) return;
+  const key = name.toLowerCase();
+  if(price > 0) S.book[key] = {name, price};
+  else if(S.book[key]) price = S.book[key].price;
+  S.list.push({id:uid(), name, price: price||0, qty: qty>0?qty:1, done:false});
+}
+
+function addManual(){
+  const n = $('nName').value, p = parseFloat($('nPrice').value)||0, q = parseInt($('nQty').value)||1;
+  if(!n.trim()) return alert('Please enter an item name');
+  addItem(n,p,q); save(); render();
+  $('nName').value=''; $('nPrice').value=''; $('nQty').value=1; $('nName').focus();
+}
+
+/* ---------- File reading: PDF, photo (OCR), txt, csv ---------- */
+if(window.pdfjsLib){
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+const setStatus = t => $('upStatus').textContent = t;
+
+async function ocr(src){
+  const { data } = await Tesseract.recognize(src, 'eng', {
+    logger: m => { if(m.status === 'recognizing text') setStatus('Reading image… ' + Math.round(m.progress*100) + '%'); }
+  });
+  return data.text;
+}
+
+async function pdfToText(file){
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  let out = '';
+  for(let p = 1; p <= pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const rows = {};
+    tc.items.forEach(it => { const y = Math.round(it.transform[5]/4); (rows[y] = rows[y] || []).push(it); });
+    let text = Object.keys(rows).map(Number).sort((a,b) => b-a)
+      .map(y => rows[y].sort((a,b) => a.transform[4]-b.transform[4]).map(i => i.str).join(' ')).join('\n');
+    if(text.trim().length < 10){               // scanned PDF -> use OCR
+      setStatus('Scanned PDF detected, reading page ' + p + '…');
+      const vp = page.getViewport({scale: 2});
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+      text = await ocr(c);
+    }
+    out += text + '\n';
+  }
+  return out;
+}
+
+function parseLine(raw){
+  let line = raw.replace(/₹|Rs\.?|INR/gi, ' ').replace(/\s+/g, ' ').trim();
+  if(!line) return null;
+
+  // CSV-style: name, price, qty
+  const parts = line.split(/[,;\t|]/).map(s => s.trim());
+  if(parts.length >= 2 && /[a-z]/i.test(parts[0])){
+    if(/^(item|name)$/i.test(parts[0])) return null;
+    return {name: parts[0], price: parseFloat(parts[1]) || 0, qty: parseInt(parts[2]) || 1};
+  }
+
+  line = line.replace(/^\s*\d+[.)]\s+/, '');   // remove "1." or "2)" numbering
+  let qty = 1;
+  const q = line.match(/\bx\s*(\d+)\b|\b(\d+)\s*x\b|\bqty:?\s*(\d+)\b/i);
+  if(q){ qty = parseInt(q[1] || q[2] || q[3]); line = line.replace(q[0], ' '); }
+
+  let price = 0;
+  // numbers followed by units (1kg, 500ml) are part of the name, not the price
+  const nums = [...line.matchAll(/\b\d+(?:\.\d+)?(?!\d|\.\d|\s*(?:kg|g|gm|ltr|l|ml|pcs|pc|dozen)\b)/gi)];
+  if(nums.length){
+    const last = nums[nums.length - 1];
+    price = parseFloat(last[0]);
+    line = line.slice(0, last.index) + ' ' + line.slice(last.index + last[0].length);
+  }
+  const name = line.replace(/[-–:|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if(name.length < 2 || !/[a-z]/i.test(name)) return null;
+  return {name, price, qty};
+}
+
+async function uploadList(e){
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    if(!window.pdfjsLib || !window.Tesseract) throw new Error('Libraries not loaded (check internet)');
+    setStatus('Reading ' + f.name + '…');
+    let text;
+    if(f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) text = await pdfToText(f);
+    else if(f.type.startsWith('image/')) text = await ocr(f);
+    else text = await f.text();
+
+    let n = 0;
+    text.split(/\r?\n/).forEach(l => { const it = parseLine(l); if(it){ addItem(it.name, it.price, it.qty); n++; } });
+    save(); render();
+    setStatus('Added ' + n + ' items. Please double-check names and prices below, since photo/PDF reading can make mistakes.');
+  }catch(err){
+    console.error(err);
+    setStatus('Could not read this file. Check your internet connection, try a clearer photo, or use a .txt/.csv file.');
+  }
+  e.target.value = '';
+}
+
+/* ---------- List actions ---------- */
+function toggle(id){ const i=S.list.find(x=>x.id===id); i.done=!i.done; save(); render(); }
+function setQty(id,v){ const i=S.list.find(x=>x.id===id); i.qty=Math.max(1,parseInt(v)||1); save(); render(); }
+function setPrice(id,v){
+  const i=S.list.find(x=>x.id===id); i.price=parseFloat(v)||0;
+  if(i.price>0) S.book[i.name.toLowerCase()]={name:i.name,price:i.price};
+  save(); render();
+}
+function removeItem(id){ S.list=S.list.filter(x=>x.id!==id); save(); render(); }
+function uncheckAll(){ S.list.forEach(i=>i.done=false); save(); render(); }
+function clearList(){ if(confirm('Clear the whole list?')){ S.list=[]; save(); render(); } }
+function removeBook(k){ delete S.book[k]; save(); render(); }
+
+/* ---------- Render ---------- */
+function render(){
+  const total = i => i.price * i.qty;
+  const cart = S.list.filter(i=>i.done).reduce((s,i)=>s+total(i),0);
+  const all  = S.list.reduce((s,i)=>s+total(i),0);
+  const rem  = S.budget - cart;
+
+  $('sBudget').textContent = money(S.budget);
+  $('sCart').textContent   = money(cart);
+  $('sRem').textContent    = money(rem);
+  $('sRem').style.color    = rem < 0 ? 'var(--red)' : 'var(--green)';
+  $('sAll').textContent    = money(all);
+
+  const pct = S.budget ? Math.min(100, cart / S.budget * 100) : 0;
+  $('bar').style.width = pct + '%';
+  $('bar').style.background = pct >= 100 ? 'var(--red)' : pct >= 80 ? 'var(--amber)' : 'var(--green)';
+
+  let m = '';
+  if(!S.budget) m = 'Set a budget to track your spending.';
+  else if(cart > S.budget) m = `⚠️ You are over budget by ${money(cart - S.budget)}.`;
+  else if(all > S.budget) m = `Heads up: your full list (${money(all)}) is ${money(all - S.budget)} more than your budget. Skip some items to stay within it.`;
+  else m = `👍 Full list comes to ${money(all)}, leaving ${money(S.budget - all)} spare if you buy everything.`;
+  if(S.list.some(i=>!i.price)) m += ' · Some items have no price yet (marked "no price").';
+  $('msg').textContent = m;
+
+  $('budget').placeholder = S.budget ? 'Current budget: ' + S.budget : 'Enter your total budget (₹)';
+
+  $('list').innerHTML = S.list.length ? S.list.map(i => `
+    <div class="item ${i.done?'done':''}">
+      <input type="checkbox" ${i.done?'checked':''} onchange="toggle('${i.id}')">
+      <span class="name">${esc(i.name)} ${i.price?'':'<span class="tag">no price</span>'}</span>
+      <input type="number" class="qty" min="1" value="${i.qty}" onchange="setQty('${i.id}',this.value)" title="Quantity">
+      <input type="number" class="qty" style="width:80px!important" min="0" step="0.01" value="${i.price||''}" placeholder="₹" onchange="setPrice('${i.id}',this.value)" title="Unit price">
+      <span class="price">${money(total(i))}</span>
+      <button class="del" onclick="removeItem('${i.id}')" title="Remove">×</button>
+    </div>`).join('') : '<div class="empty">Your list is empty. Upload a file or add an item above.</div>';
+
+  const keys = Object.keys(S.book).sort();
+  $('book').innerHTML = keys.length
+    ? keys.map(k=>`${esc(S.book[k].name)} – ${money(S.book[k].price)} <a href="#" style="color:var(--red);text-decoration:none" onclick="removeBook('${k.replace(/'/g,"\\'")}');return false">✕</a>`).join(' &nbsp;|&nbsp; ')
+    : 'No saved prices yet. Items you add with a price are saved here.';
+}
+
+render();
+</script>
+</body>
+</html>
